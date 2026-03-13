@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<!-- saved from url=(0054)file:///Users/morgan/Downloads/meeting-recorder_6.html -->
+<html lang="zh-TW"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>會議紀錄助手</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #161923;
+    --surface2: #1e2330;
+    --border: #2a3040;
+    --accent: #3b82f6;
+    --accent2: #06b6d4;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #7c3aed;
+    --text: #e2e8f0;
+    --text-muted: #64748b;
+    --text-dim: #94a3b8;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Noto Sans TC', -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    min-height: -webkit-fill-available;
+    overflow-x: hidden;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(59,130,246,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(59,130,246,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none; z-index: 0;
+  }
+
+  .app {
+    position: relative; z-index: 1;
+    max-width: 680px; margin: 0 auto;
+    padding: 24px 16px;
+    padding-top: max(24px, env(safe-area-inset-top));
+  }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px; padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo { display: flex; align-items: center; gap: 10px; }
+
+  .logo-icon {
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px;
+  }
+
+  .logo h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+  .logo span { font-size: 11px; color: var(--text-muted); display: block; }
+
+  .status-badge {
+    display: flex; align-items: center; gap: 7px;
+    padding: 5px 12px; border-radius: 20px;
+    font-size: 12px; font-weight: 500;
+    background: var(--surface); border: 1px solid var(--border);
+    transition: all 0.3s;
+  }
+
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--text-muted); transition: background 0.3s;
+  }
+
+  .status-badge.recording .status-dot {
+    background: var(--red);
+    animation: pulse 1.2s infinite;
+  }
+
+  @keyframes pulse {
+    0%,100% { opacity:1; transform:scale(1); }
+    50% { opacity:0.5; transform:scale(0.8); }
+  }
+
+  /* Big record button */
+  .record-area {
+    display: flex; flex-direction: column; align-items: center;
+    padding: 28px 0 24px;
+    gap: 16px;
+  }
+
+  .record-btn {
+    width: 88px; height: 88px; border-radius: 50%; border: none;
+    cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px;
+    background: linear-gradient(135deg, var(--accent), #2563eb);
+    box-shadow: 0 6px 32px rgba(59,130,246,0.45);
+    -webkit-tap-highlight-color: transparent;
+    position: relative;
+  }
+
+  .record-btn.recording {
+    background: linear-gradient(135deg, var(--red), #dc2626);
+    box-shadow: 0 6px 32px rgba(239,68,68,0.45);
+    animation: rec-pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes rec-pulse {
+    0%,100% { box-shadow: 0 6px 32px rgba(239,68,68,0.45); }
+    50% { box-shadow: 0 6px 48px rgba(239,68,68,0.7); }
+  }
+
+  .record-btn:active { transform: scale(0.94); }
+
+  .record-label {
+    font-size: 13px; color: var(--text-muted); font-weight: 500;
+    letter-spacing: 0.3px;
+  }
+
+  .timer-display {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 28px; font-weight: 600;
+    color: var(--text); letter-spacing: 2px;
+    opacity: 0.3; transition: opacity 0.3s;
+  }
+
+  .timer-display.active { opacity: 1; color: var(--red); }
+
+  /* Wave animation */
+  .wave-bar {
+    display: flex; align-items: center; gap: 3px; height: 24px;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .wave-bar.visible { opacity: 1; }
+  .wave-bar span {
+    display: block; width: 3px; border-radius: 2px;
+    background: var(--red);
+    animation: wave-anim 0.7s ease-in-out infinite;
+  }
+  .wave-bar span:nth-child(1) { height: 10px; animation-delay: 0s; }
+  .wave-bar span:nth-child(2) { height: 20px; animation-delay: 0.1s; }
+  .wave-bar span:nth-child(3) { height: 14px; animation-delay: 0.2s; }
+  .wave-bar span:nth-child(4) { height: 22px; animation-delay: 0.3s; }
+  .wave-bar span:nth-child(5) { height: 10px; animation-delay: 0.4s; }
+  .wave-bar span:nth-child(6) { height: 18px; animation-delay: 0.5s; }
+  .wave-bar span:nth-child(7) { height: 12px; animation-delay: 0.15s; }
+  @keyframes wave-anim {
+    0%,100% { transform: scaleY(0.4); opacity: 0.5; }
+    50% { transform: scaleY(1); opacity: 1; }
+  }
+
+  /* Live text */
+  .live-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px;
+    min-height: 56px; margin-bottom: 16px;
+    font-size: 14px; line-height: 1.6; color: var(--text-muted);
+    font-style: italic; transition: border-color 0.3s;
+    display: none;
+  }
+
+  .live-box.visible { display: block; }
+  .live-box.has-text { color: var(--text-dim); border-color: var(--accent2); font-style: normal; }
+
+  /* Transcript panel */
+  .panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden; margin-bottom: 16px;
+  }
+
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .panel-title {
+    font-size: 12px; font-weight: 600; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: 0.8px;
+    display: flex; align-items: center; gap: 7px;
+  }
+
+  .panel-title .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+  .panel-body {
+    padding: 14px 16px;
+    max-height: 300px; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .transcript-entry { display: flex; gap: 10px; margin-bottom: 10px; animation: fadeIn 0.3s ease; }
+
+  @keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+
+  .entry-time {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    color: var(--accent2); padding-top: 3px; white-space: nowrap; min-width: 40px;
+  }
+
+  .entry-text { font-size: 14px; line-height: 1.65; color: var(--text); }
+
+  .empty-state {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 32px 0;
+    color: var(--text-muted); gap: 8px;
+  }
+  .empty-state .icon { font-size: 28px; opacity: 0.4; }
+  .empty-state p { font-size: 13px; text-align: center; }
+
+  /* Action buttons */
+  .action-row {
+    display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;
+  }
+
+  .btn {
+    display: flex; align-items: center; gap: 7px;
+    padding: 11px 18px; border-radius: 10px; border: none;
+    font-family: 'Noto Sans TC', -apple-system, sans-serif;
+    font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: all 0.2s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+
+  .btn-secondary {
+    background: var(--surface2); color: var(--text-dim); border: 1px solid var(--border); flex: 1;
+    justify-content: center;
+  }
+
+  .btn-ai {
+    background: linear-gradient(135deg, var(--purple), #4f46e5);
+    color: #fff; box-shadow: 0 4px 20px rgba(124,58,237,0.3);
+    flex: 2; justify-content: center;
+  }
+
+  .btn-ai .spinner {
+    width: 13px; height: 13px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff; border-radius: 50%;
+    animation: spin 0.7s linear infinite; display: none;
+  }
+  .btn-ai.loading .spinner { display: block; }
+  .btn-ai.loading .btn-icon { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* AI section */
+  .ai-section {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden; margin-bottom: 16px;
+    display: none;
+  }
+
+  .ai-tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--surface2); }
+
+  .ai-tab {
+    padding: 12px 16px; font-size: 13px; font-weight: 500;
+    color: var(--text-muted); cursor: pointer;
+    border-bottom: 2px solid transparent; transition: all 0.2s; flex: 1; text-align: center;
+  }
+  .ai-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .ai-tab-content { display: none; padding: 18px; max-height: 340px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .ai-tab-content.active { display: block; }
+
+  .summary-text { font-size: 14px; line-height: 1.8; color: var(--text-dim); }
+
+  .todo-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 11px 0; border-bottom: 1px solid var(--border);
+  }
+  .todo-item:last-child { border-bottom: none; }
+
+  .todo-check {
+    width: 20px; height: 20px; border: 2px solid var(--border); border-radius: 6px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-top: 1px; transition: all 0.2s; min-width: 20px;
+  }
+  .todo-check.done { background: var(--green); border-color: var(--green); }
+  .todo-check.done::after { content: '✓'; color: #fff; font-size: 12px; font-weight: 700; }
+
+  .todo-text { font-size: 14px; line-height: 1.6; color: var(--text-dim); }
+  .todo-text.done { text-decoration: line-through; color: var(--text-muted); }
+
+  .ai-loading {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 40px 0; gap: 14px;
+    color: var(--text-muted); font-size: 13px;
+  }
+  .ai-loading-bar { width: 160px; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .ai-loading-bar::after {
+    content: ''; display: block; height: 100%; width: 40%;
+    background: linear-gradient(90deg, var(--purple), var(--accent));
+    animation: loading-slide 1.2s ease-in-out infinite;
+  }
+  @keyframes loading-slide { 0% { transform:translateX(-100%); } 100% { transform:translateX(350%); } }
+
+  /* Modal */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.75); backdrop-filter: blur(6px);
+    z-index: 100; align-items: flex-end; justify-content: center;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .modal-overlay.active { display: flex; }
+
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px 20px 0 0; padding: 28px 20px;
+    width: 100%; max-width: 600px;
+    animation: slideUp 0.3s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+  .modal-handle {
+    width: 36px; height: 4px; background: var(--border);
+    border-radius: 2px; margin: 0 auto 20px;
+  }
+
+  .modal h2 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .modal p { font-size: 13px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.6; }
+
+  .modal-hint {
+    font-size: 12px; color: var(--text-muted); margin-bottom: 14px;
+    padding: 10px 14px; background: rgba(59,130,246,0.08);
+    border: 1px solid rgba(59,130,246,0.2); border-radius: 8px; line-height: 1.6;
+  }
+
+  .modal input {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 10px; padding: 13px 14px; color: var(--text);
+    font-family: 'JetBrains Mono', monospace; font-size: 14px;
+    outline: none; margin-bottom: 14px;
+    -webkit-appearance: none;
+  }
+  .modal input:focus { border-color: var(--accent); }
+
+  .modal-actions { display: flex; gap: 10px; }
+  .modal-actions .btn { flex: 1; justify-content: center; padding: 14px; font-size: 14px; }
+
+  .copy-btn {
+    background: none; border: 1px solid var(--border); color: var(--text-muted);
+    padding: 5px 10px; border-radius: 6px; font-size: 11px; cursor: pointer;
+  }
+
+  /* iOS tip */
+  .ios-tip {
+    background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.2);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 16px;
+    font-size: 12px; color: var(--text-muted); line-height: 1.6;
+    display: flex; gap: 8px;
+  }
+
+  footer {
+    text-align: center; font-size: 11px; color: var(--text-muted);
+    padding-top: 20px; border-top: 1px solid var(--border);
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body style="overscroll-behavior-x: auto;">
+<div class="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🎙</div>
+      <div>
+        <h1>會議紀錄助手</h1>
+        <span>Meeting Recorder</span>
+      </div>
+    </div>
+    <div class="status-badge" id="statusBadge">
+      <div class="status-dot"></div>
+      <span id="statusText">待機中</span>
+    </div>
+  </header>
+
+  <!-- iOS tip -->
+  <div class="ios-tip">
+    <span>💡</span>
+    <span>建議將此頁面加入<strong>主畫面</strong>（分享 → 加入主畫面），方便隨時開啟使用。</span>
+  </div>
+
+  <!-- Big record button area -->
+  <div class="record-area">
+    <div class="timer-display" id="timerDisplay">00:00:00</div>
+    <button class="record-btn" id="recordBtn" onclick="toggleRecording()">🎤</button>
+    <div class="wave-bar" id="waveBar">
+      <span></span><span></span><span></span><span></span>
+      <span></span><span></span><span></span>
+    </div>
+    <div class="record-label" id="recordLabel">點擊開始錄音</div>
+  </div>
+
+  <!-- Live recognition -->
+  <div class="live-box" id="liveBox">等待語音輸入...</div>
+
+  <!-- Transcript -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><div class="dot"></div>逐字稿</div>
+      <button class="copy-btn" onclick="copyTranscript()">複製</button>
+    </div>
+    <div class="panel-body" id="transcriptBody">
+      <div class="empty-state">
+        <div class="icon">🎤</div>
+        <p>點擊上方按鈕開始錄音</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action row -->
+  <div class="action-row">
+    <button class="btn btn-secondary" onclick="clearAll()">🗑 清除</button>
+    <button class="btn btn-ai" id="analyzeBtn" onclick="analyzeWithAI()" disabled="">
+      <span class="btn-icon">✨</span>
+      <div class="spinner"></div>
+      AI 分析摘要
+    </button>
+  </div>
+
+  <!-- AI Results -->
+  <div class="ai-section" id="aiSection">
+    <div class="ai-tabs">
+      <div class="ai-tab active" onclick="switchTab(&#39;summary&#39;)">📋 摘要</div>
+      <div class="ai-tab" onclick="switchTab(&#39;todos&#39;)">✅ 待辦</div>
+    </div>
+    <div class="ai-tab-content active" id="summaryContent"></div>
+    <div class="ai-tab-content" id="todosContent"></div>
+  </div>
+
+  <footer>Web Speech API + Claude AI · 免費使用 · 資料僅在本地處理</footer>
+</div>
+
+<!-- API Key Modal (bottom sheet) -->
+<div class="modal-overlay" id="apiModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>🔑 輸入 Anthropic API Key</h2>
+    <p>AI 摘要需要 API Key，錄音與逐字稿完全免費。</p>
+    <div class="modal-hint">
+      前往 <strong>console.anthropic.com</strong> 免費註冊。<br>
+      新帳號贈 $5 額度，60 分鐘會議分析約 NT$1–2。
+    </div>
+    <input type="password" id="apiKey" placeholder="sk-ant-api03-..." autocomplete="off">
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeApiModal()">取消</button>
+      <button class="btn btn-ai" onclick="confirmApiKey()">
+        <span>✨</span> 確認分析
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    document.querySelector('.ios-tip').innerHTML =
+      '<span>⚠️</span><span>你的瀏覽器不支援語音辨識。iPhone 請使用 <strong>Safari</strong>，電腦請使用 <strong>Chrome</strong>。</span>';
+  }
+
+  let recognition = null;
+  let isRecording = false;
+  let transcript = [];
+  let timerInterval = null;
+  let startTime = null;
+  let todoStates = {};
+  let savedApiKey = '';
+
+  // ── iOS Safari: keep recognition alive without re-prompting ──
+  // Safari fires 'end' after silence; we restart on the SAME object
+  function buildRecognition() {
+    if (recognition) return recognition;
+
+    recognition = new SpeechRecognition();
+    recognition.continuous = false;   // Safari works better with false
+    recognition.interimResults = true;
+    recognition.lang = 'zh-TW';       // handles zh + en mixed
+
+    recognition.onresult = (e) => {
+      let interim = '', final = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) final += e.results[i][0].transcript;
+        else interim += e.results[i][0].transcript;
+      }
+
+      const liveBox = document.getElementById('liveBox');
+      if (interim) {
+        liveBox.textContent = interim;
+        liveBox.classList.add('has-text');
+      }
+
+      if (final.trim()) {
+        const ts = getTimestamp();
+        transcript.push({ time: ts, text: final.trim() });
+
+        const tb = document.getElementById('transcriptBody');
+        if (tb.querySelector('.empty-state')) tb.innerHTML = '';
+        const div = document.createElement('div');
+        div.className = 'transcript-entry';
+        div.innerHTML = `<span class="entry-time">${ts}</span><span class="entry-text">${final.trim()}</span>`;
+        tb.appendChild(div);
+        tb.scrollTop = tb.scrollHeight;
+
+        document.getElementById('analyzeBtn').disabled = false;
+
+        liveBox.textContent = '';
+        liveBox.classList.remove('has-text');
+      }
+    };
+
+    recognition.onerror = (e) => {
+      if (e.error === 'not-allowed') {
+        alert('請允許麥克風存取權限後再試。\n\n設定 → Safari → 麥克風 → 允許');
+        stopRecording();
+      }
+      // 'no-speech', 'aborted' etc. are non-fatal — onend will restart
+    };
+
+    recognition.onend = () => {
+      // Restart on same object = NO new permission prompt on Safari
+      if (isRecording) {
+        try { recognition.start(); } catch(e) { /* already started */ }
+      }
+    };
+
+    return recognition;
+  }
+
+  // ── Helpers ──
+  function getElapsed() {
+    if (!startTime) return '00:00:00';
+    const s = Math.floor((Date.now() - startTime) / 1000);
+    return [Math.floor(s/3600), Math.floor((s%3600)/60), s%60]
+      .map(v => String(v).padStart(2,'0')).join(':');
+  }
+
+  function getTimestamp() {
+    if (!startTime) return '00:00';
+    const s = Math.floor((Date.now() - startTime) / 1000);
+    return [Math.floor(s/60), s%60].map(v => String(v).padStart(2,'0')).join(':');
+  }
+
+  // ── Recording ──
+  function toggleRecording() {
+    if (isRecording) stopRecording();
+    else startRecording();
+  }
+
+  function startRecording() {
+    if (!SpeechRecognition) {
+      alert('請使用 Safari 開啟此頁面。');
+      return;
+    }
+
+    buildRecognition();
+    isRecording = true;
+    startTime = Date.now();
+
+    try { recognition.start(); } catch(e) {}
+
+    // UI
+    document.getElementById('recordBtn').classList.add('recording');
+    document.getElementById('recordBtn').textContent = '⏹';
+    document.getElementById('recordLabel').textContent = '點擊停止錄音';
+    document.getElementById('statusBadge').classList.add('recording');
+    document.getElementById('statusText').textContent = '錄音中';
+    document.getElementById('timerDisplay').classList.add('active');
+    document.getElementById('waveBar').classList.add('visible');
+    document.getElementById('liveBox').classList.add('visible');
+
+    const tb = document.getElementById('transcriptBody');
+    if (tb.querySelector('.empty-state')) tb.innerHTML = '';
+
+    timerInterval = setInterval(() => {
+      document.getElementById('timerDisplay').textContent = getElapsed();
+    }, 1000);
+  }
+
+  function stopRecording() {
+    isRecording = false;
+    clearInterval(timerInterval);
+
+    if (recognition) {
+      try { recognition.stop(); } catch(e) {}
+    }
+
+    // UI
+    document.getElementById('recordBtn').classList.remove('recording');
+    document.getElementById('recordBtn').textContent = '🎤';
+    document.getElementById('recordLabel').textContent = '點擊開始錄音';
+    document.getElementById('statusBadge').classList.remove('recording');
+    document.getElementById('statusText').textContent = '已停止';
+    document.getElementById('waveBar').classList.remove('visible');
+
+    const liveBox = document.getElementById('liveBox');
+    liveBox.textContent = '錄音結束，可按「AI 分析摘要」生成摘要。';
+    liveBox.classList.remove('has-text');
+
+    if (transcript.length === 0) {
+      liveBox.textContent = '未偵測到語音，請重試。';
+      document.getElementById('liveBox').classList.add('visible');
+    }
+  }
+
+  function clearAll() {
+    if (isRecording) stopRecording();
+    transcript = []; todoStates = {};
+    recognition = null; // fresh start next time
+
+    document.getElementById('transcriptBody').innerHTML =
+      '<div class="empty-state"><div class="icon">🎤</div><p>點擊上方按鈕開始錄音</p></div>';
+    document.getElementById('liveBox').className = 'live-box';
+    document.getElementById('liveBox').textContent = '';
+    document.getElementById('aiSection').style.display = 'none';
+    document.getElementById('analyzeBtn').disabled = true;
+    document.getElementById('timerDisplay').textContent = '00:00:00';
+    document.getElementById('timerDisplay').classList.remove('active');
+    startTime = null;
+    document.getElementById('statusText').textContent = '待機中';
+    document.getElementById('statusBadge').classList.remove('recording');
+  }
+
+  function copyTranscript() {
+    if (transcript.length === 0) return;
+    const text = transcript.map(e => `[${e.time}] ${e.text}`).join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.querySelector('.copy-btn');
+      btn.textContent = '已複製✓';
+      setTimeout(() => btn.textContent = '複製', 2000);
+    }).catch(() => {
+      // Fallback for older iOS
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    });
+  }
+
+  // ── AI Analysis ──
+  function switchTab(tab) {
+    document.querySelectorAll('.ai-tab').forEach((t,i) => {
+      t.classList.toggle('active', (i===0&&tab==='summary')||(i===1&&tab==='todos'));
+    });
+    document.getElementById('summaryContent').classList.toggle('active', tab==='summary');
+    document.getElementById('todosContent').classList.toggle('active', tab==='todos');
+  }
+
+  function analyzeWithAI() {
+    if (transcript.length === 0) { alert('逐字稿為空，請先錄音'); return; }
+    if (savedApiKey) {
+      runAnalysis(savedApiKey);
+    } else {
+      openApiModal();
+    }
+  }
+
+  function openApiModal() {
+    document.getElementById('apiModal').classList.add('active');
+    setTimeout(() => document.getElementById('apiKey').focus(), 300);
+  }
+
+  function closeApiModal() {
+    document.getElementById('apiModal').classList.remove('active');
+  }
+
+  function confirmApiKey() {
+    const key = document.getElementById('apiKey').value.trim();
+    if (!key.startsWith('sk-ant-') || key.length < 20) {
+      document.getElementById('apiKey').style.borderColor = 'var(--red)';
+      setTimeout(() => document.getElementById('apiKey').style.borderColor = '', 1500);
+      return;
+    }
+    savedApiKey = key; // remember for this session
+    closeApiModal();
+    runAnalysis(key);
+  }
+
+  document.getElementById('apiKey').addEventListener('keydown', e => {
+    if (e.key === 'Enter') confirmApiKey();
+  });
+
+  document.getElementById('apiModal').addEventListener('click', function(e) {
+    if (e.target === this) closeApiModal();
+  });
+
+  async function runAnalysis(apiKey) {
+    const btn = document.getElementById('analyzeBtn');
+    btn.classList.add('loading'); btn.disabled = true;
+
+    const transcriptText = transcript.map(e => `[${e.time}] ${e.text}`).join('\n');
+
+    document.getElementById('aiSection').style.display = 'block';
+    document.getElementById('summaryContent').innerHTML = `
+      <div class="ai-loading">
+        <div>🤖 Claude AI 分析中...</div>
+        <div class="ai-loading-bar"></div>
+      </div>`;
+    switchTab('summary');
+    document.getElementById('aiSection').scrollIntoView({ behavior: 'smooth' });
+
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 2000,
+          messages: [{
+            role: 'user',
+            content: `你是一位專業的會議紀錄整理助手。以下是一段會議的逐字稿（含時間戳記），內容可能包含中文和英文混合。
+
+請根據逐字稿提供：
+1. **會議摘要**：用繁體中文撰寫清晰的摘要（5-10句話），包含主要討論議題、決策和結論。
+2. **待辦事項**：列出所有被提及的待辦事項，格式：「[負責人（如有）] 事項描述」。
+
+請用 JSON 格式回覆，不要有其他文字：
+{"summary": "...", "todos": ["...", "..."]}
+
+逐字稿：
+${transcriptText}`
+          }]
+        })
+      });
+
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+
+      let result;
+      try {
+        const match = data.content[0].text.match(/\{[\s\S]*\}/);
+        result = JSON.parse(match[0]);
+      } catch {
+        result = { summary: data.content[0].text, todos: [] };
+      }
+
+      document.getElementById('summaryContent').innerHTML =
+        `<div class="summary-text">${result.summary.replace(/\n/g,'<br>')}</div>`;
+
+      const todos = result.todos || [];
+      document.getElementById('todosContent').innerHTML = todos.length === 0
+        ? `<div class="empty-state"><div class="icon">✅</div><p>未發現明確待辦事項</p></div>`
+        : todos.map((todo,i) => `
+            <div class="todo-item">
+              <div class="todo-check" id="check-${i}" onclick="toggleTodo(${i})"></div>
+              <div class="todo-text" id="todo-text-${i}">${todo}</div>
+            </div>`).join('');
+
+    } catch (err) {
+      document.getElementById('summaryContent').innerHTML =
+        `<div style="color:var(--red);padding:16px;font-size:13px;">
+          ❌ 分析失敗：${err.message}<br><br>
+          <span style="color:var(--text-muted);font-size:12px;">請確認 API Key 正確且帳號有餘額。</span>
+        </div>`;
+    }
+
+    btn.classList.remove('loading'); btn.disabled = false;
+  }
+
+  function toggleTodo(i) {
+    todoStates[i] = !todoStates[i];
+    document.getElementById(`check-${i}`).classList.toggle('done', todoStates[i]);
+    document.getElementById(`todo-text-${i}`).classList.toggle('done', todoStates[i]);
+  }
+</script>
+
+
+</body></html>
