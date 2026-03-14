@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- saved from url=(0054)file:///Users/morgan/Downloads/meeting-recorder_6.html -->
+<!-- saved from url=(0060)file:///Users/zheng-yuanyu/Downloads/meeting-recorder_2.html -->
 <html lang="zh-TW"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
@@ -410,9 +410,6 @@
     <div class="record-label" id="recordLabel">點擊開始錄音</div>
   </div>
 
-  <!-- Live recognition -->
-  <div class="live-box" id="liveBox">等待語音輸入...</div>
-
   <!-- Transcript -->
   <div class="panel">
     <div class="panel-header">
@@ -486,66 +483,6 @@
   let todoStates = {};
   let savedApiKey = '';
 
-  // ── iOS Safari: keep recognition alive without re-prompting ──
-  // Safari fires 'end' after silence; we restart on the SAME object
-  function buildRecognition() {
-    if (recognition) return recognition;
-
-    recognition = new SpeechRecognition();
-    recognition.continuous = false;   // Safari works better with false
-    recognition.interimResults = true;
-    recognition.lang = 'zh-TW';       // handles zh + en mixed
-
-    recognition.onresult = (e) => {
-      let interim = '', final = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) final += e.results[i][0].transcript;
-        else interim += e.results[i][0].transcript;
-      }
-
-      const liveBox = document.getElementById('liveBox');
-      if (interim) {
-        liveBox.textContent = interim;
-        liveBox.classList.add('has-text');
-      }
-
-      if (final.trim()) {
-        const ts = getTimestamp();
-        transcript.push({ time: ts, text: final.trim() });
-
-        const tb = document.getElementById('transcriptBody');
-        if (tb.querySelector('.empty-state')) tb.innerHTML = '';
-        const div = document.createElement('div');
-        div.className = 'transcript-entry';
-        div.innerHTML = `<span class="entry-time">${ts}</span><span class="entry-text">${final.trim()}</span>`;
-        tb.appendChild(div);
-        tb.scrollTop = tb.scrollHeight;
-
-        document.getElementById('analyzeBtn').disabled = false;
-
-        liveBox.textContent = '';
-        liveBox.classList.remove('has-text');
-      }
-    };
-
-    recognition.onerror = (e) => {
-      if (e.error === 'not-allowed') {
-        alert('請允許麥克風存取權限後再試。\n\n設定 → Safari → 麥克風 → 允許');
-        stopRecording();
-      }
-      // 'no-speech', 'aborted' etc. are non-fatal — onend will restart
-    };
-
-    recognition.onend = () => {
-      // Restart on same object = NO new permission prompt on Safari
-      if (isRecording) {
-        try { recognition.start(); } catch(e) { /* already started */ }
-      }
-    };
-
-    return recognition;
-  }
-
   // ── Helpers ──
   function getElapsed() {
     if (!startTime) return '00:00:00';
@@ -560,6 +497,41 @@
     return [Math.floor(s/60), s%60].map(v => String(v).padStart(2,'0')).join(':');
   }
 
+  function handleResult(e) {
+    let interim = '', final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) final += e.results[i][0].transcript;
+      else interim += e.results[i][0].transcript;
+    }
+    if (final.trim()) {
+      const ts = getTimestamp();
+      transcript.push({ time: ts, text: final.trim() });
+      const tb = document.getElementById('transcriptBody');
+      if (tb.querySelector('.empty-state')) tb.innerHTML = '';
+      const div = document.createElement('div');
+      div.className = 'transcript-entry';
+      div.innerHTML = `<span class="entry-time">${ts}</span><span class="entry-text">${final.trim()}</span>`;
+      tb.appendChild(div);
+      tb.scrollTop = tb.scrollHeight;
+      document.getElementById('analyzeBtn').disabled = false;
+    }
+  }
+
+  function handleEnd() {
+    // Reuse same recognition object — Safari won't re-prompt mic permission
+    if (isRecording) {
+      try { recognition.start(); } catch(e) {}
+    }
+  }
+
+  function handleError(e) {
+    if (e.error === 'not-allowed') {
+      alert('麥克風權限被拒絕。\n請前往：設定 → Safari → 麥克風 → 允許');
+      stopRecording();
+    }
+    // no-speech / aborted are non-fatal; handleEnd will restart
+  }
+
   // ── Recording ──
   function toggleRecording() {
     if (isRecording) stopRecording();
@@ -572,11 +544,19 @@
       return;
     }
 
-    buildRecognition();
+    // iOS 18 fix: create a NEW object each time and call .start()
+    // SYNCHRONOUSLY inside the click handler — no async ops before this
+    recognition = new SpeechRecognition();
+    recognition.continuous = false;   // false is more stable on iOS
+    recognition.interimResults = true;
+    recognition.lang = 'zh-TW';
+    recognition.onresult = handleResult;
+    recognition.onend    = handleEnd;
+    recognition.onerror  = handleError;
+    recognition.start(); // ⚡ must be synchronous in click event on iOS 18
+
     isRecording = true;
     startTime = Date.now();
-
-    try { recognition.start(); } catch(e) {}
 
     // UI
     document.getElementById('recordBtn').classList.add('recording');
@@ -586,7 +566,7 @@
     document.getElementById('statusText').textContent = '錄音中';
     document.getElementById('timerDisplay').classList.add('active');
     document.getElementById('waveBar').classList.add('visible');
-    document.getElementById('liveBox').classList.add('visible');
+
 
     const tb = document.getElementById('transcriptBody');
     if (tb.querySelector('.empty-state')) tb.innerHTML = '';
@@ -612,25 +592,17 @@
     document.getElementById('statusText').textContent = '已停止';
     document.getElementById('waveBar').classList.remove('visible');
 
-    const liveBox = document.getElementById('liveBox');
-    liveBox.textContent = '錄音結束，可按「AI 分析摘要」生成摘要。';
-    liveBox.classList.remove('has-text');
 
-    if (transcript.length === 0) {
-      liveBox.textContent = '未偵測到語音，請重試。';
-      document.getElementById('liveBox').classList.add('visible');
-    }
   }
 
   function clearAll() {
+    if (!confirm('確定要清除所有內容嗎？')) return;
     if (isRecording) stopRecording();
     transcript = []; todoStates = {};
     recognition = null; // fresh start next time
 
     document.getElementById('transcriptBody').innerHTML =
       '<div class="empty-state"><div class="icon">🎤</div><p>點擊上方按鈕開始錄音</p></div>';
-    document.getElementById('liveBox').className = 'live-box';
-    document.getElementById('liveBox').textContent = '';
     document.getElementById('aiSection').style.display = 'none';
     document.getElementById('analyzeBtn').disabled = true;
     document.getElementById('timerDisplay').textContent = '00:00:00';
